@@ -58,7 +58,9 @@ class "票档 TicketType" as T {
 }
 class "候补项 WaitlistEntry" as W {
  -userId: int
+ -goalId: int
  -joinedAt: datetime
+ +close(reason)
  +offer()
  +decline()
 }
@@ -71,6 +73,10 @@ F "*" -down- "1" T
 T "1" -down- "0..*" W : 按登记时间排队
 note bottom of O
 同一任务至多一笔有效订单
-取消后保留历史记录
+创建者或锁票者可付款
+end note
+note bottom of W
+同一目标可分档排队，仅获配一次
+演出取消时关闭全部有效项
 end note
 @enduml

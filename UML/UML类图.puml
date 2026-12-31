@@ -47,16 +47,19 @@ class "用户 User" as U {
 class "订单 Order" as O {
  -status: OrderStatus
  -expiresAt: datetime
- +pay()
+ -lockedBy: int
+ +pay(actorId: int)
  +cancel()
- +refund()
+ +refund(itemId: int)
 }
 class "订单明细 OrderItem" as I {
  -unitPriceFen: int
  -attendeeId: int
+ -refundStatus: Status
  +issueTicket()
 }
 class "支付记录 Payment" as P {
+ -payerId: int
  -transactionId: String
  -amountFen: int
  +confirm()

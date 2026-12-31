@@ -24,7 +24,7 @@ skinparam usecaseBackgroundColor #EDF6F6
 skinparam usecaseBorderColor #35796F
 [*] --> 待使用 : 支付成功后签发
 待使用 --> 已核销 : 授权场次首次验票
-待使用 --> 已作废 : 退票或活动取消
+待使用 --> 已作废 : 本票退票或活动取消
 待使用 --> 已过期 : 场次结束且未验票
 已核销 --> [*]
 已作废 --> [*]
