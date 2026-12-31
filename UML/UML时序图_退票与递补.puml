@@ -1,0 +1,56 @@
+@startuml
+skinparam dpi 190
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam BackgroundColor white
+skinparam ArrowColor #395267
+skinparam ArrowFontColor #22394B
+skinparam defaultFontColor #192D40
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F3F8FA
+skinparam classBorderColor #456176
+skinparam componentBackgroundColor #E8F4F3
+skinparam componentBorderColor #347872
+skinparam sequenceGroupBackgroundColor #F2F7F9
+skinparam participantBackgroundColor #E4F3EF
+skinparam participantBorderColor #33776B
+skinparam activityBackgroundColor #EFF7F6
+skinparam activityBorderColor #247B70
+skinparam stateBackgroundColor #E9F5F1
+skinparam stateBorderColor #35796F
+skinparam usecaseBackgroundColor #EDF6F6
+skinparam usecaseBorderColor #35796F
+autonumber
+actor 持票人 as U
+participant 订单服务 as O
+participant 候补服务 as W
+database 数据库 as D
+participant 通知服务 as N
+actor 候补者 as B
+U -> O : 申请退票
+O -> O : 校验资格，确认退款成功
+group 同一事务内完成
+ O -> D : 按原状态更新订单，作废票及序号
+ O -> W : 查询同票档最早有效候补
+ W -> D : 按登记顺序读取队首
+ D --> W : 候补项或空
+ W --> O : 分配对象
+ alt 有候补
+  O -> D : 已售转为保留，写入待通知记录
+ else 无候补
+  O -> D : 已售转为可售
+ end
+ O -> D : 提交事务
+end
+O --> U : 退票完成
+opt 有获配者
+ N -> D : 读取已提交的通知
+ N -> B : 通知确认名额
+ opt 放弃或超过候补期限
+  B -> W : 放弃（超时由系统触发）
+  W -> O : 重新分配给下一位
+ end
+end
+@enduml

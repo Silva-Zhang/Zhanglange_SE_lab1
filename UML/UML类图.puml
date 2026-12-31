@@ -1,0 +1,82 @@
+@startuml
+skinparam dpi 190
+skinparam defaultFontName Microsoft YaHei
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam BackgroundColor white
+skinparam ArrowColor #395267
+skinparam ArrowFontColor #22394B
+skinparam defaultFontColor #192D40
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F3F8FA
+skinparam classBorderColor #456176
+skinparam componentBackgroundColor #E8F4F3
+skinparam componentBorderColor #347872
+skinparam sequenceGroupBackgroundColor #F2F7F9
+skinparam participantBackgroundColor #E4F3EF
+skinparam participantBorderColor #33776B
+skinparam activityBackgroundColor #EFF7F6
+skinparam activityBorderColor #247B70
+skinparam stateBackgroundColor #E9F5F1
+skinparam stateBorderColor #35796F
+skinparam usecaseBackgroundColor #EDF6F6
+skinparam usecaseBorderColor #35796F
+hide circle
+class "演出 Event" as E {
+ -eventId: int
+ -organizerId: int
+ +submitReview()
+}
+class "场次 Session" as S {
+ -startAt: datetime
+ -saleAt: datetime
+ +isOnSale(): bool
+}
+class "票档 TicketType" as T {
+ -priceFen: int
+ -capacity: int
+ +tryLock(qty: int): bool
+ +release(qty: int)
+}
+class "用户 User" as U {
+ -userId: int
+ -role: Role
+ +canAccess(target): bool
+}
+class "订单 Order" as O {
+ -status: OrderStatus
+ -expiresAt: datetime
+ +pay()
+ +cancel()
+ +refund()
+}
+class "订单明细 OrderItem" as I {
+ -unitPriceFen: int
+ -attendeeId: int
+ +issueTicket()
+}
+class "支付记录 Payment" as P {
+ -transactionId: String
+ -amountFen: int
+ +confirm()
+}
+class "电子票 Ticket" as K {
+ -ticketCode: String
+ -entryNumber: int
+ +verify()
+ +invalidate()
+}
+class "检票记录 CheckIn" as C {
+ -checkedAt: datetime
+ -operatorId: int
+}
+E "1" *-down- "1..*" S
+S "1" *-down- "1..*" T
+U "1" -down- "0..*" O : 下单
+O "1" *-down- "1..*" I
+I "*" -left- "1" T
+O "1" -right- "0..*" P
+I "1" -down- "0..1" K
+K "1" -right- "0..1" C : 成功核销
+@enduml
