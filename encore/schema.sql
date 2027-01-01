@@ -1,0 +1,93 @@
+CREATE TABLE IF NOT EXISTS users(
+ id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, role TEXT NOT NULL,
+ salt BLOB NOT NULL, digest BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tokens(
+ digest TEXT PRIMARY KEY, uid INTEGER REFERENCES users, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attendees(
+ id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS venues(
+ id INTEGER PRIMARY KEY, city TEXT NOT NULL, name TEXT NOT NULL,
+ UNIQUE(city,name)
+);
+CREATE TABLE IF NOT EXISTS events(
+ id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, title TEXT NOT NULL,
+ kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'draft'
+);
+CREATE TABLE IF NOT EXISTS shows(
+ id INTEGER PRIMARY KEY, event INTEGER REFERENCES events, venue INTEGER REFERENCES venues,
+ sale INTEGER, start INTEGER, finish INTEGER, numbering TEXT,
+ CHECK(sale<start AND start<finish)
+);
+CREATE TABLE IF NOT EXISTS tiers(
+ id INTEGER PRIMARY KEY, show INTEGER REFERENCES shows, label TEXT, price INTEGER,
+ capacity INTEGER NOT NULL, available INTEGER NOT NULL, UNIQUE(show,label),
+ CHECK(available BETWEEN 0 AND capacity)
+);
+CREATE TABLE IF NOT EXISTS staff(
+ show INTEGER REFERENCES shows, uid INTEGER REFERENCES users, PRIMARY KEY(show,uid)
+);
+CREATE TABLE IF NOT EXISTS plans(
+ id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, show INTEGER REFERENCES shows,
+ minutes INTEGER, state TEXT DEFAULT 'open', created INTEGER
+);
+CREATE TABLE IF NOT EXISTS guests(
+ plan INTEGER REFERENCES plans, attendee INTEGER REFERENCES attendees, PRIMARY KEY(plan,attendee)
+);
+CREATE TABLE IF NOT EXISTS preferences(
+ plan INTEGER REFERENCES plans, tier INTEGER REFERENCES tiers, rank INTEGER,
+ PRIMARY KEY(plan,tier), UNIQUE(plan,rank)
+);
+CREATE TABLE IF NOT EXISTS helpers(
+ plan INTEGER REFERENCES plans, uid INTEGER REFERENCES users, PRIMARY KEY(plan,uid)
+);
+CREATE TABLE IF NOT EXISTS queue(
+ id INTEGER PRIMARY KEY, plan INTEGER REFERENCES plans, tier INTEGER REFERENCES tiers,
+ joined INTEGER, state TEXT DEFAULT 'waiting'
+);
+CREATE INDEX IF NOT EXISTS fifo ON queue(tier,state,id);
+CREATE UNIQUE INDEX IF NOT EXISTS queued ON queue(plan,tier) WHERE state='waiting';
+CREATE TABLE IF NOT EXISTS orders(
+ id INTEGER PRIMARY KEY, plan INTEGER REFERENCES plans, tier INTEGER REFERENCES tiers,
+ locker INTEGER REFERENCES users, state TEXT, expires INTEGER, created INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS active ON orders(plan) WHERE state IN ('offer','pending','paid','partial');
+CREATE INDEX IF NOT EXISTS deadlines ON orders(state,expires);
+CREATE TABLE IF NOT EXISTS requests(
+ uid INTEGER REFERENCES users, key TEXT, oid INTEGER REFERENCES orders, PRIMARY KEY(uid,key)
+);
+CREATE TABLE IF NOT EXISTS items(
+ id INTEGER PRIMARY KEY, oid INTEGER REFERENCES orders, attendee INTEGER REFERENCES attendees,
+ price INTEGER, refunded INTEGER, UNIQUE(oid,attendee)
+);
+CREATE TABLE IF NOT EXISTS payments(
+ oid INTEGER PRIMARY KEY REFERENCES orders, payer INTEGER REFERENCES users,
+ amount INTEGER, paid INTEGER, reference TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS tickets(
+ id INTEGER PRIMARY KEY, item INTEGER UNIQUE REFERENCES items, code TEXT UNIQUE,
+ show INTEGER REFERENCES shows, number INTEGER, state TEXT DEFAULT 'valid', UNIQUE(show,number)
+);
+CREATE TABLE IF NOT EXISTS checks(
+ ticket INTEGER PRIMARY KEY REFERENCES tickets, operator INTEGER REFERENCES users, stamp INTEGER
+);
+CREATE TABLE IF NOT EXISTS messages(
+ id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, plan INTEGER REFERENCES plans,
+ kind TEXT, due INTEGER, oid INTEGER REFERENCES orders, ticket INTEGER REFERENCES tickets,
+ state TEXT DEFAULT 'scheduled', attempts INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS audit(
+ id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, stamp INTEGER, action TEXT,
+ target INTEGER, result TEXT
+);
+CREATE TABLE IF NOT EXISTS posts(
+ id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, venue INTEGER REFERENCES venues,
+ show INTEGER REFERENCES shows, category TEXT, body TEXT, media BLOB,
+ night INTEGER, screening TEXT, state TEXT DEFAULT 'pending'
+);
+CREATE TABLE IF NOT EXISTS reports(
+ id INTEGER PRIMARY KEY, post INTEGER REFERENCES posts, owner INTEGER REFERENCES users,
+ reason TEXT, state TEXT DEFAULT 'pending'
+);

@@ -1,6 +1,31 @@
 # Encore · 实验三开发环境
 
-从 VS Code 的“文件 → 打开文件夹”选择 Encore，确认左下角分支为 lab3。终端应处于包含 requirements-dev.txt 的目录。当前阶段只验证框架与数据库的连接。
+从 VS Code 的“文件 → 打开文件夹”选择 Encore，确认左下角分支为 lab3。终端应处于包含 requirements-dev.txt 的目录。
+
+## 实验三业务服务
+
+首次体验用开发依赖运行练习服务。每次启动重建一份临时数据，密码打印到本机终端。打开 http://127.0.0.1:8081/ 查看练习步骤，Ctrl+C 退出。
+
+```powershell
+.\.venv\Scripts\python.exe -m encore.demo
+```
+
+正式服务也使用 8081，请先关闭练习服务。首次使用时逐条创建受信角色，密码为 8 至 128 个字符。再次运行只需最后一行。数据保存在 data/encore.db。
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.account organizer organizer
+.\.venv\Scripts\python.exe -m scripts.account admin admin
+.\.venv\Scripts\python.exe -m scripts.account checker checker
+.\.venv\Scripts\python.exe -m encore.main
+```
+
+打开 http://127.0.0.1:8081/docs 。观众先调用 POST /register。所有角色用 POST /login 登录，复制 token 值到 Authorize。时间采用 Unix 秒，价格采用分。
+
+1. 主办方创建 events、添加 shows 和 tiers、submit。管理员 review 时选择 approve。主办方将检票员编号绑定到场次。
+2. 观众建立 attendees 和 plans。tiers 按优先顺序填写。buy 的 key 由调用方指定，同一请求重试时不变。售罄可用 wait 同时登记所选档。队首人数不足以整组分配时等待。
+3. 普通订单锁定 300 秒。候补 offer 暂留 300 秒，confirm 后另计支付时间。所有付款截止时间均不晚于开演。检票窗口暂定出票后至演出结束。开演前未核销票暂按原价退款。取消演出后未用票作废，退款待办见 refunds-due，由购票人逐张退款。
+4. 付款、退款、短信均为本地模拟。日历导出 /my/calendar.ics 是快照，导入后调整或取消须自行同步。社区为关键词初筛和人工审核，图片或视频以原始 JPEG 或 MP4 请求体上传，最大 16 MiB。
+5. 在项目目录运行 ` .\.venv\Scripts\python.exe -m pytest -q `。测试使用临时库。实验五公共评测契约另行实现。
 
 ## 已配置的电脑
 
@@ -34,5 +59,5 @@ requirements.txt 保存运行依赖，requirements-dev.txt 另含测试、覆盖
 
 浏览器把 JSON 交给 FastAPI，Pydantic 先检查整数类型和 0 至 1000000 分的范围。通过后，sqlite3 写入临时表 probe，提交事务后重新连接并读取这条记录。服务正常退出时临时目录会清理。该表仅用于环境验证。
 
-正式开发时再建立持久化库，先建用户、场馆、演出、场次和票档，随后实现订单、明细、付款、电子票和候补记录。业务库与临时自检隔离。实验五的 /v1/ready 和 /v1/item 需要按课程契约另行实现。
+业务库与临时自检隔离。自检使用 8080，业务使用 8081。
 

@@ -1,6 +1,8 @@
 # Encore 安可 · 演出票务与观演服务平台
 
-南京大学《软件工程》实验二 · 软件设计与建模
+南京大学《软件工程》实验三 · 软件实现与构建
+
+在 Encore 目录运行 ` .\.venv\Scripts\python.exe -m encore.demo `，打开 http://127.0.0.1:8081/ 按页面练习。启动密码见终端。持久化服务和测试见 [运行说明](SETUP.md)。以下保留实验二设计资料。
 
 [设计报告（Word）](实验报告.docx) · [设计审查记录](REVIEW.md) · [审查前版本](https://github.com/Silva-Zhang/Zhanglange_SE_lab1/tree/1a715eda8f269eae81f1317fb0db46b81698eb69) · [实验一需求](https://github.com/Silva-Zhang/Zhanglange_SE_lab1/blob/f624378a1c53c06ba6a3f32c77a22f5dee6bb1ff/requirements.md)
 
@@ -25,4 +27,4 @@
 
 ## 版本说明
 
-本分支独立保存实验二。审查前提交包含原有精排报告和原型，后续提交依据本人审查意见修订业务规则、图和报告。具体约束与尚未确定的细节见 [REVIEW.md](REVIEW.md)。课程提交时需将报告导出为 PDF，与 UML 和 UI界面 两个目录一起打包。
+实验二审查前提交包含原有精排报告和原型，后续提交依据审查意见修订业务规则、图和报告。具体约束与尚未确定的细节见 [REVIEW.md](REVIEW.md)。
