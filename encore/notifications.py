@@ -72,7 +72,11 @@ def dispatch(tx, send):
             )
 
 
-@router.get("/messages")
+@router.get(
+    "/messages",
+    summary="查看我的通知",
+    description="包含计划中和已送达的提醒，不返回已经撤销的消息。",
+)
 def inbox(actor: Actor):
     with actor.open(write=False) as tx:
         return tx.rows(

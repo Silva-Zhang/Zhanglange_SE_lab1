@@ -14,6 +14,7 @@ def goal(tx, pid):
         """SELECT p.*,s.sale,s.start,e.state AS event_state FROM plans p
                      JOIN shows s ON s.id=p.show JOIN events e ON e.id=s.event WHERE p.id=?""",
         pid,
+        missing="找不到该预约",
     )
 
 
@@ -31,6 +32,7 @@ def quantity(tx, pid):
 def reserve(tx, p, tier, locker, offer=False):
     pid = p["id"]
     qty = quantity(tx, pid)
+    # 一条 UPDATE 同时检查余量和扣减整组人数，失败时不产生订单。
     changed = tx.run(
         """UPDATE tiers SET available=available-?
                       WHERE id=? AND show=? AND available>=?""",
@@ -74,13 +76,14 @@ def reserve(tx, p, tier, locker, offer=False):
 
 
 def promote(tx, tier):
+    # 同一预约在一个票档获配后，其他票档的队首也可能变化。用队列代替递归。
     work = deque([tier])
     while work:
         allocate_tier(tx, work.popleft(), work)
 
 
 def allocate_tier(tx, tier, work):
-    # Strict FIFO: a group at the front must fit in full.
+    # 按登记编号先进先出。队首人数超过余票时不拆单，后面的预约不能插队。
     while True:
         head = tx.run(
             "SELECT plan FROM queue WHERE tier=? AND state='waiting' ORDER BY id LIMIT 1",
@@ -118,7 +121,10 @@ def release(tx, tier, qty):
 
 
 def cancel_order(tx, o, reason):
-    require(o["state"] in ("pending", "offer"))
+    require(
+        o["state"] in ("pending", "offer"),
+        "只能取消待支付订单或放弃候补名额，已付款请按明细退票",
+    )
     tx.run("UPDATE orders SET state='cancelled' WHERE id=?", o["id"])
     tx.run("UPDATE plans SET state='cancelled' WHERE id=?", o["plan"])
     stop(tx, o["plan"])

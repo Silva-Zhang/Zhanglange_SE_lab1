@@ -161,6 +161,43 @@ async def test_timeout_and_deadline(api):
 
 
 @pytest.mark.anyio
+async def test_duplicate_inputs_and_rollback(api):
+    await publish(api)
+    duplicate = await api(
+        4, "/register", {"name": "user4", "password": "test-password"}, 409
+    )
+    assert "直接登录" in duplicate["detail"]
+    data = {"show": 1, "tiers": [1], "attendees": [4]}
+    for field, value, hint in [
+        ("attendees", [4, 4], "观演人"),
+        ("tiers", [1, 1], "票档"),
+        ("tiers", [1, 99], "不属于"),
+    ]:
+        error = await api(4, "/plans", {**data, field: value}, 422)
+        assert hint in error["detail"]
+    for bad in (True, 2**63, 0):
+        await api(4, "/plans", {**data, "show": bad}, 422)
+    await api(4, f"/plans/{2**63}", method="GET", status=422)
+    assert not await api(4, "/plans", method="GET")
+    with api.db.transaction(False) as tx:
+        assert tx.scalar("SELECT count(*) FROM preferences") == 0
+
+
+@pytest.mark.anyio
+async def test_manual_review_and_visibility(api):
+    await publish(api)
+    post = {"show": 1, "body": "https://example.org/ 代抢风险提示", "category": "tip"}
+    await api(4, "/posts", post, 201)
+    pending = await api(1, "/moderation", method="GET")
+    assert "screening" not in pending["posts"][0]
+    assert not await api(5, "/posts", method="GET")
+    await api(1, "/posts/1/review?approve=false")
+    await api(1, "/posts/1/review?approve=true", status=409)
+    assert not await api(5, "/posts", method="GET")
+    await api(4, "/posts", {**post, "body": "   "}, 422)
+
+
+@pytest.mark.anyio
 async def test_last_ten(api):
     await publish(api, 10)
     users = range(4, 104)

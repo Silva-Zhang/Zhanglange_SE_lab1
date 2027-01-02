@@ -75,7 +75,12 @@ def calendar(rows, now):
     return "".join(part + "\r\n" for line in lines for part in fold(line))
 
 
-@router.get("/my/calendar.ics", response_class=Response)
+@router.get(
+    "/my/calendar.ics",
+    response_class=Response,
+    summary="导出个人日历",
+    description="下载开售提醒和已付款演出的日历快照。改期后需要重新导入。",
+)
 def download(actor: Actor):
     """Download future sales and paid shows without guest identities or admission codes."""
     with actor.open("viewer", write=False) as tx:

@@ -1,16 +1,26 @@
 """Read models for review, inventory reconciliation and post-sale follow-up."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 
 from .accounts import Actor
 from .db import allow, require
 from .events import managed, owned
+from .parameters import MAX_ID, EventId, PlanId, ShowId
 
 router = APIRouter(tags=["运营查询"])
 
 
-@router.get("/manage/events/{eid}")
-def review_detail(actor: Actor, eid: int):
+@router.get(
+    "/manage/events/{eid}",
+    summary="查看送审详情",
+    description="查看演出的全部场次、票档与检票员。",
+)
+def review_detail(
+    actor: Actor,
+    eid: EventId,
+):
     """Inspect the complete unpublished program before approval."""
     with actor.open("admin", "organizer", write=False) as tx:
         event = owned(tx, eid)
@@ -28,8 +38,18 @@ def review_detail(actor: Actor, eid: int):
         return event
 
 
-@router.get("/shows/{sid}/trends")
-def trends(actor: Actor, sid: int, tier: int):
+@router.get(
+    "/shows/{sid}/trends",
+    summary="查看预约人数变化",
+    description="按日志顺序返回每次变动人数及累计人数。",
+)
+def trends(
+    actor: Actor,
+    sid: ShowId,
+    tier: Annotated[
+        int, Query(description="该场次的票档编号", gt=0, le=MAX_ID, examples=[1])
+    ],
+):
     """Reconstruct changes to pre-sale interest in audit order, even within one second."""
     with actor.open("admin", "organizer", write=False) as tx:
         managed(tx, sid)
@@ -90,8 +110,15 @@ def balance(tx, tier):
     }
 
 
-@router.get("/shows/{sid}/balance")
-def reconcile(actor: Actor, sid: int):
+@router.get(
+    "/shows/{sid}/balance",
+    summary="核对库存与收款",
+    description="从订单明细独立计算占用量，核对库存、出票和交易金额。",
+)
+def reconcile(
+    actor: Actor,
+    sid: ShowId,
+):
     with actor.open("admin", "organizer", write=False) as tx:
         managed(tx, sid)
         tiers = tx.rows("SELECT * FROM tiers WHERE show=?", sid)
@@ -123,8 +150,15 @@ def reconcile(actor: Actor, sid: int):
         }
 
 
-@router.get("/events/{eid}/refunds-due")
-def outstanding(actor: Actor, eid: int):
+@router.get(
+    "/events/{eid}/refunds-due",
+    summary="查询待退款明细",
+    description="主办方或管理员查看取消演出后仍未退款的作废票。",
+)
+def outstanding(
+    actor: Actor,
+    eid: EventId,
+):
     with actor.open("admin", "organizer", write=False) as tx:
         require(owned(tx, eid)["state"] == "cancelled", "仅查询已取消演出")
         return tx.rows(
@@ -136,10 +170,17 @@ def outstanding(actor: Actor, eid: int):
         )
 
 
-@router.get("/plans/{pid}/positions")
-def positions(actor: Actor, pid: int):
+@router.get(
+    "/plans/{pid}/positions",
+    summary="查看候补顺位",
+    description="仅创建者能查看各票档的排队位置，1 表示队首。",
+)
+def positions(
+    actor: Actor,
+    pid: PlanId,
+):
     with actor.open("viewer", write=False) as tx:
-        p = tx.one("SELECT owner FROM plans WHERE id=?", pid)
+        p = tx.one("SELECT owner FROM plans WHERE id=?", pid, missing="找不到该预约")
         allow(p["owner"] == tx.uid)
         return tx.rows(
             """SELECT q.tier,q.joined,
@@ -150,7 +191,11 @@ def positions(actor: Actor, pid: int):
         )
 
 
-@router.get("/my/payments")
+@router.get(
+    "/my/payments",
+    summary="查看我的付款记录",
+    description="按实际付款人查询交易金额与已退金额。",
+)
 def receipts(actor: Actor):
     """The actual payer can track refunded amounts without seeing guest details."""
     with actor.open("viewer", write=False) as tx:
@@ -163,7 +208,11 @@ def receipts(actor: Actor):
         )
 
 
-@router.get("/my/posts")
+@router.get(
+    "/my/posts",
+    summary="查看我的投稿",
+    description="包含待审核、已发布、驳回和下架记录。",
+)
 def my_posts(actor: Actor):
     with actor.open("viewer", write=False) as tx:
         return tx.rows(
@@ -173,13 +222,21 @@ def my_posts(actor: Actor):
         )
 
 
-@router.get("/my/reports")
+@router.get(
+    "/my/reports",
+    summary="查看我的举报",
+    description="查看本人提交的举报和管理员处理结果。",
+)
 def my_reports(actor: Actor):
     with actor.open("viewer", write=False) as tx:
         return tx.rows("SELECT * FROM reports WHERE owner=? ORDER BY id DESC", tx.uid)
 
 
-@router.get("/my/checkpoints")
+@router.get(
+    "/my/checkpoints",
+    summary="查看检票任务",
+    description="列出当前检票员获授权且尚未结束的场次。",
+)
 def checkpoints(actor: Actor):
     with actor.open("checker", write=False) as tx:
         return tx.rows(
