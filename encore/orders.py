@@ -9,13 +9,15 @@ from .accounts import Actor, Name
 from .db import allow, require
 from .inventory import LOCK_SECONDS, cancel_order, goal, release, sale_open
 from .notifications import reminders
+from .parameters import ItemId, OrderId, ShowId
 
 router = APIRouter(tags=["交易与检票"])
 
 
 def access(tx, oid, owner_only=False):
-    order = tx.one("SELECT * FROM orders WHERE id=?", oid)
+    order = tx.one("SELECT * FROM orders WHERE id=?", oid, missing="找不到该订单")
     p = goal(tx, order["plan"])
+    # 参与帮抢不等于拥有订单。实际锁票者可付款，确认、取消和退款仅限创建者。
     allow(p["owner"] == tx.uid or (not owner_only and tx.uid == order["locker"]))
     return order, p
 
@@ -25,7 +27,11 @@ def live(tx, o, p):
     require(tx.now < o["expires"], "锁票已过期")
 
 
-@router.get("/orders")
+@router.get(
+    "/orders",
+    summary="查看订单列表",
+    description="列出本人创建或实际帮抢成功的订单，金额单位为分。",
+)
 def history(actor: Actor):
     with actor.open("viewer", write=False) as tx:
         return tx.rows(
@@ -37,8 +43,15 @@ def history(actor: Actor):
         )
 
 
-@router.get("/orders/{oid}")
-def order_detail(actor: Actor, oid: int):
+@router.get(
+    "/orders/{oid}",
+    summary="查看订单详情",
+    description="创建者可查看订单明细。实际锁票的好友只能看订单和金额。",
+)
+def order_detail(
+    actor: Actor,
+    oid: OrderId,
+):
     with actor.open("viewer", write=False) as tx:
         o, p = access(tx, oid)
         o["amount"] = tx.scalar("SELECT sum(price) FROM items WHERE oid=?", oid)
@@ -47,11 +60,18 @@ def order_detail(actor: Actor, oid: int):
         return o
 
 
-@router.post("/orders/{oid}/confirm")
-def confirm(actor: Actor, oid: int):
+@router.post(
+    "/orders/{oid}/confirm",
+    summary="确认候补名额",
+    description="创建者在保留期内确认 offer，再调用支付接口。",
+)
+def confirm(
+    actor: Actor,
+    oid: OrderId,
+):
     with actor.open("viewer") as tx:
         o, p = access(tx, oid, True)
-        require(o["state"] == "offer")
+        require(o["state"] == "offer", "只有待确认的候补名额可以确认")
         live(tx, o, p)
         tx.run(
             "UPDATE orders SET state='pending',expires=? WHERE id=?",
@@ -63,8 +83,15 @@ def confirm(actor: Actor, oid: int):
         return tx.one("SELECT * FROM orders WHERE id=?", oid)
 
 
-@router.post("/orders/{oid}/cancel")
-def cancel(actor: Actor, oid: int):
+@router.post(
+    "/orders/{oid}/cancel",
+    summary="取消订单或放弃候补",
+    description="创建者释放尚未付款的名额，系统优先分配给队首。",
+)
+def cancel(
+    actor: Actor,
+    oid: OrderId,
+):
     with actor.open("viewer") as tx:
         o, _ = access(tx, oid, True)
         cancel_order(tx, o, "decline" if o["state"] == "offer" else "cancel_order")
@@ -101,8 +128,15 @@ def issue(tx, p, items):
         tx.log("issue", ticket)
 
 
-@router.post("/orders/{oid}/pay")
-def pay(actor: Actor, oid: int):
+@router.post(
+    "/orders/{oid}/pay",
+    summary="模拟付款",
+    description="仅创建者和实际锁票者可付。重复请求返回原交易，不会再次出票。",
+)
+def pay(
+    actor: Actor,
+    oid: OrderId,
+):
     with actor.open("viewer") as tx:
         o, p = access(tx, oid)
         if o["state"] in ("paid", "partial", "refunded"):
@@ -125,14 +159,28 @@ def pay(actor: Actor, oid: int):
         return tx.one("SELECT * FROM payments WHERE oid=?", oid)
 
 
-@router.post("/orders/{oid}/refund/{item}")
-def refund(actor: Actor, oid: int, item: int):
+@router.post(
+    "/orders/{oid}/refund/{item}",
+    summary="按明细退款",
+    description="创建者填写订单编号和明细编号。开演前未核销的票可退，退一张只释放一个名额。",
+)
+def refund(
+    actor: Actor,
+    oid: OrderId,
+    item: ItemId,
+):
     with actor.open("viewer") as tx:
         o, p = access(tx, oid, True)
-        row = tx.one("SELECT * FROM items WHERE id=? AND oid=?", item, oid)
+        row = tx.one(
+            "SELECT * FROM items WHERE id=? AND oid=?",
+            item,
+            oid,
+            missing="订单中没有这条明细，请使用票夹中的 item",
+        )
+        # 退款重试直接返回已记录的结果，避免对同一张票重复释放库存。
         if row["refunded"] is not None:
             return {"state": o["state"], "amount": row["price"]}
-        require(o["state"] in ("paid", "partial"))
+        require(o["state"] in ("paid", "partial"), "订单尚未支付或已取消，无法退款")
         require(
             tx.now < p["start"] or p["event_state"] == "cancelled", "已过可退票时间"
         )
@@ -153,7 +201,11 @@ def refund(actor: Actor, oid: int, item: int):
         return {"state": state, "amount": row["price"]}
 
 
-@router.get("/tickets")
+@router.get(
+    "/tickets",
+    summary="查看我的电子票",
+    description="查看票码、入场序号和明细编号。退款用 item，检票用 code。",
+)
 def wallet(actor: Actor):
     with actor.open("viewer", write=False) as tx:
         return tx.rows(
@@ -167,8 +219,21 @@ def wallet(actor: Actor):
         )
 
 
-@router.post("/shows/{sid}/check")
-def check(actor: Actor, sid: int, code: Annotated[Name, Body(embed=True)]):
+@router.post(
+    "/shows/{sid}/check",
+    summary="核销电子票",
+    description="仅授权检票员可核销本场有效票，每张限一次。",
+)
+def check(
+    actor: Actor,
+    sid: ShowId,
+    code: Annotated[
+        Name,
+        Body(
+            embed=True, description="票夹中的有效票码", examples=["替换为电子票的code"]
+        ),
+    ],
+):
     with actor.open("checker") as tx:
         allow(
             tx.scalar("SELECT count(*) FROM staff WHERE uid=? AND show=?", tx.uid, sid)
@@ -179,6 +244,7 @@ def check(actor: Actor, sid: int, code: Annotated[Name, Body(embed=True)]):
                          WHERE t.code=? AND t.show=?""",
             code,
             sid,
+            missing="该场次没有对应的电子票",
         )
         require(
             ticket["state"] == "valid"

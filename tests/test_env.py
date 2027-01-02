@@ -1,4 +1,5 @@
 """Check the local toolchain independently of ticket business logic."""
+
 import httpx
 import pytest
 
@@ -36,4 +37,3 @@ async def test_bad_prices_never_written(tmp_path, value):
     async with client_for(tmp_path / "check.db") as client:
         assert (await client.post("/probe", json={"value": value})).status_code == 422
         assert (await client.get("/health")).json()["rows"] == 0
-

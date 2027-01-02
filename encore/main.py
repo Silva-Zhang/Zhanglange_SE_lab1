@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,6 +42,26 @@ async def worker(db, send):
         await asyncio.sleep(1)
 
 
+async def rejected(request: Request, exc: HTTPException):
+    # 业务事务已回滚，单独记录操作类型和对象编号，不保存密码或票码。
+    uid = getattr(request.state, "uid", None)
+    if uid and request.method in ("POST", "PUT", "DELETE"):
+        route = request.scope["route"]
+        target = next(reversed(request.path_params.values()), None)
+
+        def record():
+            with request.app.state.db.transaction() as tx:
+                tx.uid = uid
+                tx.log("rejected_" + route.name, target, str(exc.status_code))
+
+        # 审计写入失败时保留原有业务错误，避免覆盖用户需要的提示。
+        try:
+            await asyncio.to_thread(record)
+        except (sqlite3.Error, HTTPException):
+            logging.getLogger(__name__).exception("未能记录被拒绝的请求")
+    return await http_exception_handler(request, exc)
+
+
 def create_app(path=DEFAULT_PATH, clock=time.time, send=local_delivery):
     db = Database(path, clock)
 
@@ -61,21 +82,7 @@ def create_app(path=DEFAULT_PATH, clock=time.time, send=local_delivery):
     )
     app.state.db = db
 
-    @app.exception_handler(HTTPException)
-    async def rejected(request: Request, exc: HTTPException):
-        # The failed operation has rolled back. Persist only safe route metadata.
-        uid = getattr(request.state, "uid", None)
-        if uid and request.method in ("POST", "PUT", "DELETE"):
-            route = request.scope["route"]
-            target = next(reversed(request.path_params.values()), None)
-
-            def record():
-                with db.transaction() as tx:
-                    tx.uid = uid
-                    tx.log("rejected_" + route.name, target, str(exc.status_code))
-
-            await asyncio.to_thread(record)
-        return await http_exception_handler(request, exc)
+    app.add_exception_handler(HTTPException, rejected)
 
     for module in (
         accounts,
@@ -90,7 +97,7 @@ def create_app(path=DEFAULT_PATH, clock=time.time, send=local_delivery):
     ):
         app.include_router(module.router)
 
-    @app.get("/health")
+    @app.get("/health", summary="检查服务状态", description="检查数据库连接是否可用。")
     def health():
         with db.transaction(False) as tx:
             return {"ready": tx.scalar("SELECT 1") == 1}

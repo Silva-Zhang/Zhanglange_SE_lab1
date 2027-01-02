@@ -1,6 +1,6 @@
 """Export user-owned reservations and tickets as an iCalendar snapshot."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Response
 
@@ -10,7 +10,9 @@ router = APIRouter(tags=["通知"])
 
 
 def utc_stamp(seconds):
-    return datetime.fromtimestamp(seconds, UTC).strftime("%Y%m%dT%H%M%SZ")
+    # 避免系统时间戳转换函数在不同平台的年份上限不一致。
+    stamp = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=seconds)
+    return stamp.strftime("%Y%m%dT%H%M%SZ")
 
 
 def escape(value):
@@ -43,7 +45,7 @@ def fold(line):
 def entry(row, now):
     presale = row["state"] == "open"
     start = row["sale"] if presale else row["start"]
-    finish = start + 60 if presale else row["finish"]
+    finish = min(start + 60, 253402300799) if presale else row["finish"]
     kind = "sale" if presale else "show"
     summary = ("开售提醒 · " if presale else "观演 · ") + row["title"]
     yield "BEGIN:VEVENT"
@@ -75,7 +77,12 @@ def calendar(rows, now):
     return "".join(part + "\r\n" for line in lines for part in fold(line))
 
 
-@router.get("/my/calendar.ics", response_class=Response)
+@router.get(
+    "/my/calendar.ics",
+    response_class=Response,
+    summary="导出个人日历",
+    description="下载开售提醒和已付款演出的日历快照。改期后需要重新导入。",
+)
 def download(actor: Actor):
     """Download future sales and paid shows without guest identities or admission codes."""
     with actor.open("viewer", write=False) as tx:

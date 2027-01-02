@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS audit(
 CREATE TABLE IF NOT EXISTS posts(
  id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, venue INTEGER REFERENCES venues,
  show INTEGER REFERENCES shows, category TEXT, body TEXT, media BLOB,
- night INTEGER, screening TEXT, state TEXT DEFAULT 'pending'
+ night TEXT, state TEXT DEFAULT 'pending'
 );
 CREATE TABLE IF NOT EXISTS reports(
  id INTEGER PRIMARY KEY, post INTEGER REFERENCES posts, owner INTEGER REFERENCES users,

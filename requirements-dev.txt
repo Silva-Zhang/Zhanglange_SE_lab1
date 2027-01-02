@@ -17,4 +17,5 @@ pygments==2.21.1
 pylint==4.2.1
 pytest==9.2.0
 pytest-cov==7.1.0
+ruff==0.17.8
 tomlkit==0.15.3

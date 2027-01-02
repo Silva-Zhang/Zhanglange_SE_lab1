@@ -2,17 +2,26 @@
 
 import csv
 from io import StringIO
+from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from .accounts import Actor
 from .events import managed
+from .parameters import MAX_ID, ShowId
 
 router = APIRouter(tags=["统计与审计"])
 
 
-@router.get("/shows/{sid}/stats")
-def stats(actor: Actor, sid: int):
+@router.get(
+    "/shows/{sid}/stats",
+    summary="查看场次统计",
+    description="主办方或管理员分票档查看预约人数、库存、候补组数和入场人数。",
+)
+def stats(
+    actor: Actor,
+    sid: ShowId,
+):
     with actor.open("organizer", "admin", write=False) as tx:
         managed(tx, sid)
         return tx.rows(
@@ -27,8 +36,15 @@ def stats(actor: Actor, sid: int):
         )
 
 
-@router.get("/shows/{sid}/roster.csv")
-def roster(actor: Actor, sid: int):
+@router.get(
+    "/shows/{sid}/roster.csv",
+    summary="导出持票名单",
+    description="主办方或管理员下载 CSV 文件，不包含检票码。",
+)
+def roster(
+    actor: Actor,
+    sid: ShowId,
+):
     with actor.open("organizer", "admin", write=False) as tx:
         managed(tx, sid)
         rows = tx.rows(
@@ -55,9 +71,29 @@ def roster(actor: Actor, sid: int):
     )
 
 
-@router.get("/audit")
+@router.get(
+    "/audit",
+    summary="查询操作日志",
+    description="管理员按操作类型和用户筛选，每页最多 200 条。",
+)
 def audit(
-    actor: Actor, action: str | None = None, uid: int | None = None, after: int = 0
+    actor: Actor,
+    action: Annotated[
+        str | None,
+        Query(description="操作类型，如 pay、refund 或 check", examples=["pay"]),
+    ] = None,
+    uid: Annotated[
+        int | None, Query(description="用户编号", gt=0, le=MAX_ID, examples=[2])
+    ] = None,
+    after: Annotated[
+        int,
+        Query(
+            description="上一页最后一条日志的编号，首次查询填 0",
+            examples=[0],
+            ge=0,
+            le=MAX_ID,
+        ),
+    ] = 0,
 ):
     with actor.open("admin", write=False) as tx:
         return tx.rows(
@@ -71,7 +107,11 @@ def audit(
         )
 
 
-@router.get("/my/history")
+@router.get(
+    "/my/history",
+    summary="查看个人操作历史",
+    description="查询与本人有关的操作及系统处理结果。",
+)
 def my_history(actor: Actor):
     with actor.open(write=False) as tx:
         return tx.rows(
